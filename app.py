@@ -36,6 +36,19 @@ with tab1:
                 ["Tech & Software Engineering", "AI & Data Science", "Finance & Startups", "General Business", "Marketing"]
             )
             
+        st.subheader("Customize your post")
+        category = st.selectbox("Post category", ["General", "Internship", "Achievement", "Project showcase", "Educational", "Announcement", "Career update"])
+        audience = st.selectbox("Target audience", ["Professionals", "Recruiters", "Students", "Researchers", "Industry peers", "General network"])
+        left, right = st.columns(2)
+        with left:
+            length = st.selectbox("Post length", ["Short", "Medium", "Long"], index=1)
+            style = st.selectbox("Writing style", ["Professional", "Storytelling", "Informative", "Conversational"])
+        with right:
+            emojis = st.selectbox("Emoji usage", ["None", "Minimal", "Moderate"], index=1)
+            hashtag_count = st.slider("Number of hashtags", 0, 5, 3)
+        call_to_action = st.checkbox("Include a call to action")
+        facts = st.text_area("Additional verified details (optional)", placeholder="Actual responsibilities, skills or achievements to include.", max_chars=3000)
+        st.caption("Only include details you can verify. AI-generated posts should be reviewed before publishing.")
         submitted = st.form_submit_button("Generate LinkedIn Post")
         
     if submitted:
@@ -44,7 +57,9 @@ with tab1:
         else:
             with st.spinner("AI is crafting your post..."):
                 try:
-                    generated_content = generate_linkedin_post(topic_input, tone_option, industry_option)
+                    generated_content = generate_linkedin_post(topic_input, tone_option, industry_option,
+                        category=category, audience=audience, length=length, style=style,
+                        emojis=emojis, hashtag_count=hashtag_count, call_to_action=call_to_action, facts=facts)
                 except GenerationError as exc:
                     st.error(str(exc))
                 else:
