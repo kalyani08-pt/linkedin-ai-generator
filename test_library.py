@@ -1,6 +1,7 @@
 import unittest
 import tempfile
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 import database_manager as db
@@ -16,7 +17,7 @@ class LibraryTests(unittest.TestCase):
         self.addCleanup(patcher.stop)
 
     def test_migration(self):
-        with sqlite3.connect(self.path) as conn:
+        with closing(sqlite3.connect(self.path)) as conn, conn:
             conn.execute("CREATE TABLE posts(id INTEGER PRIMARY KEY,topic TEXT,tone TEXT,industry TEXT,content TEXT,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)")
             conn.execute("INSERT INTO posts(topic,content) VALUES ('Old','Original content')")
         db.init_db()
