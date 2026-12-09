@@ -8,16 +8,25 @@ from library_export import export_csv, export_json, export_txt
 
 # Page configuration
 st.set_page_config(
-    page_title="AI LinkedIn Post Generator",
+    page_title="LinkedIn AI Studio",
     page_icon="🚀",
-    layout="centered"
+    layout="wide",
+    initial_sidebar_state="expanded"
 )
 
 # Initialize database on startup
 init_db()
 
-st.title("🚀 AI-Powered LinkedIn Post Generator")
-st.markdown("Automate high-impact professional content for your network using Python and Gemini.")
+with st.sidebar:
+    st.title("LinkedIn AI Studio")
+    st.caption("AI writing workspace")
+    page = st.radio("Workspace", ["Generate", "Refine", "Library"], label_visibility="collapsed")
+    st.divider()
+    st.caption("Powered by Gemini · Local NLP · MiniLM")
+    st.info("Review facts and personal details before publishing. Drafts are stored locally.")
+
+st.title("LinkedIn AI Studio")
+st.caption("Create, analyze, refine and organize professional content.")
 
 def show_analytics(content, preferences=None):
     metrics = analyze_content(content)
@@ -44,69 +53,76 @@ def show_analytics(content, preferences=None):
             (st.success if passed else st.warning)(label if passed else f"Not met: {label}")
     st.caption("Metrics cannot verify factual accuracy or predict LinkedIn engagement.")
 
-# Navigation tabs
-tab1, tab2, tab3 = st.tabs(["✨ Generate Post", "📚 Content Library", "✍ Refine Post"])
-
-with tab1:
-    st.subheader("Configure Your Post Parameters")
+if page == "Generate":
+    st.header("Create a post")
+    st.caption("01 / Describe your topic and set your writing preferences.")
+    editor, preview = st.columns([1, 1], gap="large")
     
-    with st.form("post_form"):
-        topic_input = st.text_area("What is the main topic or idea?", placeholder="e.g., The importance of containerization in DevOps workflows...")
-        
-        col1, col2 = st.columns(2)
-        with col1:
-            tone_option = st.selectbox(
-                "Select Tone", 
-                ["Authoritative & Professional", "Casual & Engaging", "Inspirational", "Technical & Detailed", "Humorous"]
-            )
-        with col2:
-            industry_option = st.selectbox(
-                "Target Industry", 
-                ["Tech & Software Engineering", "AI & Data Science", "Finance & Startups", "General Business", "Marketing"]
-            )
+    with editor:
+        with st.form("post_form"):
+            topic_input = st.text_area("What is the main topic or idea?", placeholder="e.g., The importance of containerization in DevOps workflows...")
             
-        st.subheader("Customize your post")
-        category = st.selectbox("Post category", ["General", "Internship", "Achievement", "Project showcase", "Educational", "Announcement", "Career update"])
-        audience = st.selectbox("Target audience", ["Professionals", "Recruiters", "Students", "Researchers", "Industry peers", "General network"])
-        left, right = st.columns(2)
-        with left:
-            length = st.selectbox("Post length", ["Short", "Medium", "Long"], index=1)
-            style = st.selectbox("Writing style", ["Professional", "Storytelling", "Informative", "Conversational"])
-        with right:
-            emojis = st.selectbox("Emoji usage", ["None", "Minimal", "Moderate"], index=1)
-            hashtag_count = st.slider("Number of hashtags", 0, 5, 3)
-        call_to_action = st.checkbox("Include a call to action")
-        facts = st.text_area("Additional verified details (optional)", placeholder="Actual responsibilities, skills or achievements to include.", max_chars=3000)
-        st.caption("Only include details you can verify. AI-generated posts should be reviewed before publishing.")
-        submitted = st.form_submit_button("Generate LinkedIn Post")
-        
-    if submitted:
-        if not topic_input.strip():
-            st.warning("Please enter a valid topic before generating!")
+            col1, col2 = st.columns(2)
+            with col1:
+                tone_option = st.selectbox(
+                    "Select Tone", 
+                    ["Authoritative & Professional", "Casual & Engaging", "Inspirational", "Technical & Detailed", "Humorous"]
+                )
+            with col2:
+                industry_option = st.selectbox(
+                    "Target Industry", 
+                    ["Tech & Software Engineering", "AI & Data Science", "Finance & Startups", "General Business", "Marketing"]
+                )
+                
+            st.subheader("Customize your post")
+            category = st.selectbox("Post category", ["General", "Internship", "Achievement", "Project showcase", "Educational", "Announcement", "Career update"])
+            audience = st.selectbox("Target audience", ["Professionals", "Recruiters", "Students", "Researchers", "Industry peers", "General network"])
+            left, right = st.columns(2)
+            with left:
+                length = st.selectbox("Post length", ["Short", "Medium", "Long"], index=1)
+                style = st.selectbox("Writing style", ["Professional", "Storytelling", "Informative", "Conversational"])
+            with right:
+                emojis = st.selectbox("Emoji usage", ["None", "Minimal", "Moderate"], index=1)
+                hashtag_count = st.slider("Number of hashtags", 0, 5, 3)
+            call_to_action = st.checkbox("Include a call to action")
+            facts = st.text_area("Additional verified details (optional)", placeholder="Actual responsibilities, skills or achievements to include.", max_chars=3000)
+            st.caption("Only include details you can verify. AI-generated posts should be reviewed before publishing.")
+            submitted = st.form_submit_button("Generate LinkedIn Post", type="primary", use_container_width=True)
+            
+        if submitted:
+            if not topic_input.strip():
+                st.warning("Please enter a valid topic before generating!")
+            else:
+                with st.spinner("AI is crafting your post..."):
+                    try:
+                        generated_content = generate_linkedin_post(topic_input, tone_option, industry_option,
+                            category=category, audience=audience, length=length, style=style,
+                            emojis=emojis, hashtag_count=hashtag_count, call_to_action=call_to_action, facts=facts)
+                    except GenerationError as exc:
+                        st.error(str(exc))
+                    else:
+                        save_post(topic_input, tone_option, industry_option, generated_content, category=category,
+                            preferences={"audience": audience, "length": length, "style": style, "emojis": emojis,
+                                         "hashtag_count": hashtag_count, "call_to_action": call_to_action})
+                        st.success("Post generated and saved successfully!")
+                        st.session_state["latest_post"] = generated_content
+                        st.session_state["generation_revision"] = st.session_state.get("generation_revision", 0) + 1
+                        st.session_state["latest_preferences"] = {"length": length, "hashtag_count": hashtag_count, "emojis": emojis}
+
+    with preview:
+        if "latest_post" in st.session_state:
+            st.subheader("📝 Live Preview")
+            st.text_area("Generated draft", value=st.session_state["latest_post"], height=260, disabled=True, key=f"preview_{st.session_state.get('generation_revision', 0)}")
+            st.download_button("Download post", st.session_state["latest_post"], "linkedin-post.txt", "text/plain")
+            show_analytics(st.session_state["latest_post"], st.session_state["latest_preferences"])
+            st.info("Review the post before publishing.")
         else:
-            with st.spinner("AI is crafting your post..."):
-                try:
-                    generated_content = generate_linkedin_post(topic_input, tone_option, industry_option,
-                        category=category, audience=audience, length=length, style=style,
-                        emojis=emojis, hashtag_count=hashtag_count, call_to_action=call_to_action, facts=facts)
-                except GenerationError as exc:
-                    st.error(str(exc))
-                else:
-                    save_post(topic_input, tone_option, industry_option, generated_content, category=category,
-                        preferences={"audience": audience, "length": length, "style": style, "emojis": emojis,
-                                     "hashtag_count": hashtag_count, "call_to_action": call_to_action})
-                    st.success("Post generated and saved successfully!")
-                    st.session_state["latest_post"] = generated_content
-                    st.session_state["latest_preferences"] = {"length": length, "hashtag_count": hashtag_count, "emojis": emojis}
+            st.subheader("Your draft")
+            st.info("Generate a post to see its preview and analytics here.")
 
-    if "latest_post" in st.session_state:
-        st.subheader("📝 Live Preview")
-        st.markdown(st.session_state["latest_post"])
-        show_analytics(st.session_state["latest_post"], st.session_state["latest_preferences"])
-        st.info("Review the post before publishing.")
-
-with tab2:
-    st.subheader("Content Library")
+elif page == "Library":
+    st.header("Content Library")
+    st.caption("Search, organize and export your saved drafts.")
     stats = library_stats()
     for col, (label,key) in zip(st.columns(3), [("Saved posts","total"),("Favorites","favorites"),("Refined","refined")]):
         col.metric(label, stats[key])
@@ -125,6 +141,8 @@ with tab2:
         until = st.date_input("To")
     posts = list_posts(search, selected_category, selected_tone, only_favorites, since, until)
     st.caption(f"{len(posts)} matching posts")
+    if not posts:
+        st.info("No matching drafts. Generate a post or adjust your filters.")
     for col, (label, data, filename, mime) in zip(st.columns(3), [
         ("Export TXT", export_txt(posts), "posts.txt", "text/plain"),
         ("Export CSV", export_csv(posts), "posts.csv", "text/csv"),
@@ -153,13 +171,17 @@ with tab2:
                 delete_post(pid)
                 st.rerun()
 
-with tab3:
-    st.subheader("AI Content Refinement")
+elif page == "Refine":
+    st.header("AI Content Refinement")
+    st.caption("02 / Edit and compare versions without losing your original.")
     if st.button("Load latest generated post", disabled=not bool(st.session_state.get("latest_post"))):
         st.session_state["refine_draft"] = st.session_state["latest_post"]
+    if "refine_draft" not in st.session_state:
+        st.session_state["refine_draft"] = st.session_state.get("saved_refine_draft", "")
     draft = st.text_area("Original draft (editable)", key="refine_draft", max_chars=12000, height=180)
+    st.session_state["saved_refine_draft"] = draft
     operation = st.selectbox("Refinement method", list(OPERATIONS))
-    if st.button("Refine content"):
+    if st.button("Refine content", type="primary"):
         if not draft.strip():
             st.warning("Enter or load a draft first.")
         else:
@@ -176,11 +198,13 @@ with tab3:
     versions = st.session_state.get("refined_versions", [])
     if versions:
         source = st.session_state["refinement_source"]
-        st.caption("Original used for this comparison")
-        st.text(source)
         index = st.selectbox("Select version", range(len(versions)), format_func=lambda i: f"Version {i+1}")
         revision = st.session_state["refinement_revision"]
-        edited = st.text_area("Refined draft (editable)", value=versions[index], key=f"refined_{revision}_{index}", height=220)
+        original_col, revised_col = st.columns(2, gap="large")
+        with original_col:
+            st.text_area("Original used for comparison", value=source, disabled=True, height=260, key=f"source_{revision}")
+        with revised_col:
+            edited = st.text_area("Refined draft (editable)", value=versions[index], key=f"refined_{revision}_{index}", height=260)
         if edited.strip():
             before, after = analyze_content(source), analyze_content(edited)
             st.table([{"Metric": label, "Original": str(before[key]), "Refined": str(after[key])}
