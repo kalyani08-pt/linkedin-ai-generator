@@ -1,4 +1,5 @@
 import streamlit as st
+from content_analyzer import analyze_content, validate_content
 from backend import generate_linkedin_post, GenerationError
 from database_manager import init_db, save_post, fetch_post_history
 
@@ -14,6 +15,31 @@ init_db()
 
 st.title("🚀 AI-Powered LinkedIn Post Generator")
 st.markdown("Automate high-impact professional content for your network using Python and Gemini.")
+
+def show_analytics(content, preferences=None):
+    metrics = analyze_content(content)
+    st.subheader("Content Analytics")
+    cols = st.columns(3)
+    values = [
+        ("Words", metrics["words"]), ("Sentences (approx.)", metrics["sentences"]),
+        ("Characters", metrics["characters"]), ("Reading ease", metrics["readability"] if metrics["readability"] is not None else "N/A"),
+        ("Hashtags", len(metrics["hashtags"])), ("Vocabulary diversity", f"{metrics['diversity']}%")
+    ]
+    for i, (label, value) in enumerate(values):
+        cols[i % 3].metric(label, value)
+    st.caption("Word count excludes hashtags and URLs. Reading ease and vocabulary diversity are descriptive, not quality scores.")
+    sentiment = metrics["sentiment"]
+    st.markdown(f"**Sentiment:** {metrics['sentiment_label']} (compound: {sentiment['compound']:+.2f})")
+    for label, key in [("Positive", "pos"), ("Neutral", "neu"), ("Negative", "neg")]:
+        st.progress(float(sentiment[key]), text=f"{label}: {sentiment[key]:.0%}")
+    st.markdown("**Frequent keywords:** " + (", ".join(f"{word} ({count})" for word, count in metrics["keywords"]) or "None"))
+    st.markdown("**Hashtags:** " + (" ".join(metrics["hashtags"]) or "None"))
+    st.caption(f"Emoji count: {metrics['emoji_count']}. VADER sentiment is an English-language estimate.")
+    if preferences:
+        st.markdown("**Content validation**")
+        for label, passed in validate_content(metrics, **preferences).items():
+            (st.success if passed else st.warning)(label if passed else f"Not met: {label}")
+    st.caption("Metrics cannot verify factual accuracy or predict LinkedIn engagement.")
 
 # Navigation tabs
 tab1, tab2 = st.tabs(["✨ Generate Post", "📜 Post History"])
@@ -65,9 +91,14 @@ with tab1:
                 else:
                     save_post(topic_input, tone_option, industry_option, generated_content)
                     st.success("Post generated and saved successfully!")
-                    st.subheader("📝 Live Preview")
-                    st.markdown(generated_content)
-                    st.info("Tip: Copy the text above or check your history tab!")
+                    st.session_state["latest_post"] = generated_content
+                    st.session_state["latest_preferences"] = {"length": length, "hashtag_count": hashtag_count, "emojis": emojis}
+
+    if "latest_post" in st.session_state:
+        st.subheader("📝 Live Preview")
+        st.markdown(st.session_state["latest_post"])
+        show_analytics(st.session_state["latest_post"], st.session_state["latest_preferences"])
+        st.info("Review the post before publishing.")
 
 with tab2:
     st.subheader("Your Generated Post History")
