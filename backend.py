@@ -3,6 +3,7 @@ import logging
 from dotenv import load_dotenv
 from google import genai
 from google.genai import types
+from prompt_builder import build_prompt
 
 load_dotenv()
 logger = logging.getLogger(__name__)
@@ -10,18 +11,12 @@ logger = logging.getLogger(__name__)
 class GenerationError(Exception):
     """A user-facing generation failure."""
 
-def generate_linkedin_post(topic: str, tone: str, industry: str) -> str:
+def generate_linkedin_post(topic: str, tone: str, industry: str, **options) -> str:
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key:
         raise GenerationError("Set GEMINI_API_KEY in your local .env file.")
     model = os.getenv("GEMINI_MODEL", "gemini-flash-latest")
-    prompt = f"""Write an authentic professional LinkedIn post.
-Topic: {topic}
-Tone: {tone}
-Industry: {industry}
-Use a strong hook, short paragraphs and 3-5 relevant hashtags.
-Do not invent achievements, employers, metrics or personal experiences.
-Return only the post."""
+    prompt = build_prompt(topic, tone, industry, **options)
     try:
         with genai.Client(api_key=api_key, http_options=types.HttpOptions(
             api_version="v1beta", timeout=30000,
@@ -44,6 +39,8 @@ Return only the post."""
             message = "Check your API key and Gemini API access."
         elif code == 404:
             message = "The configured Gemini model is unavailable for your account."
+        elif code == 503:
+            message = "Gemini is temporarily unavailable. Try again or choose another supported model."
         elif code == 429:
             message = "Gemini quota or rate limit reached. Try again later."
         else:
