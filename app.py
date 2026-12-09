@@ -1,4 +1,5 @@
 import streamlit as st
+from clipboard_ui import copy_button
 from studio_style import apply_style, brand, hero, empty_preview
 from content_analyzer import analyze_content, validate_content
 from backend import generate_linkedin_post, GenerationError, refine_post
@@ -114,7 +115,11 @@ if page == "Generate":
         if "latest_post" in st.session_state:
             st.subheader("Live Preview")
             st.text_area("Generated draft", value=st.session_state["latest_post"], height=260, disabled=True, key=f"preview_{st.session_state.get('generation_revision', 0)}")
-            st.download_button("Download post", st.session_state["latest_post"], "linkedin-post.txt", "text/plain")
+            copy_col, download_col = st.columns(2)
+            with copy_col:
+                copy_button(st.session_state["latest_post"])
+            with download_col:
+                st.download_button("Download post", st.session_state["latest_post"], "linkedin-post.txt", "text/plain", use_container_width=True)
             show_analytics(st.session_state["latest_post"], st.session_state["latest_preferences"])
             st.info("Review the post before publishing.")
         else:
@@ -227,4 +232,8 @@ elif page == "Refine":
                           kind="refined", source_content=source,
                           preferences={"operation": st.session_state["refinement_operation"]})
                 st.success("Refined version saved. Original source preserved.")
-            st.download_button("Download refined draft", edited, file_name="linkedin-post.txt", mime="text/plain")
+            copy_col, download_col = st.columns(2)
+            with copy_col:
+                copy_button(edited)
+            with download_col:
+                st.download_button("Download refined draft", edited, file_name="linkedin-post.txt", mime="text/plain", use_container_width=True)
