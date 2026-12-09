@@ -1,4 +1,5 @@
 import streamlit as st
+from studio_style import apply_style, brand, hero, empty_preview
 from content_analyzer import analyze_content, validate_content
 from backend import generate_linkedin_post, GenerationError, refine_post
 from refinement import OPERATIONS
@@ -16,17 +17,17 @@ st.set_page_config(
 
 # Initialize database on startup
 init_db()
+apply_style()
 
 with st.sidebar:
-    st.title("LinkedIn AI Studio")
+    brand()
     st.caption("AI writing workspace")
     page = st.radio("Workspace", ["Generate", "Refine", "Library"], label_visibility="collapsed")
     st.divider()
     st.caption("Powered by Gemini · Local NLP · MiniLM")
     st.info("Review facts and personal details before publishing. Drafts are stored locally.")
 
-st.title("LinkedIn AI Studio")
-st.caption("Create, analyze, refine and organize professional content.")
+hero(page)
 
 def show_analytics(content, preferences=None):
     metrics = analyze_content(content)
@@ -74,7 +75,7 @@ if page == "Generate":
                     ["Tech & Software Engineering", "AI & Data Science", "Finance & Startups", "General Business", "Marketing"]
                 )
                 
-            st.subheader("Customize your post")
+            st.markdown("**Make it yours**")
             category = st.selectbox("Post category", ["General", "Internship", "Achievement", "Project showcase", "Educational", "Announcement", "Career update"])
             audience = st.selectbox("Target audience", ["Professionals", "Recruiters", "Students", "Researchers", "Industry peers", "General network"])
             left, right = st.columns(2)
@@ -111,14 +112,14 @@ if page == "Generate":
 
     with preview:
         if "latest_post" in st.session_state:
-            st.subheader("📝 Live Preview")
+            st.subheader("Live Preview")
             st.text_area("Generated draft", value=st.session_state["latest_post"], height=260, disabled=True, key=f"preview_{st.session_state.get('generation_revision', 0)}")
             st.download_button("Download post", st.session_state["latest_post"], "linkedin-post.txt", "text/plain")
             show_analytics(st.session_state["latest_post"], st.session_state["latest_preferences"])
             st.info("Review the post before publishing.")
         else:
             st.subheader("Your draft")
-            st.info("Generate a post to see its preview and analytics here.")
+            empty_preview()
 
 elif page == "Library":
     st.header("Content Library")
