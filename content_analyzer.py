@@ -2,6 +2,7 @@
 import re
 from collections import Counter
 import emoji
+from emoji_policy import EMOJI_RANGES
 import textstat
 from vaderSentiment.vaderSentiment import SentimentIntensityAnalyzer
 from functools import lru_cache
@@ -43,4 +44,7 @@ def validate_content(metrics, length, hashtag_count, emojis):
     }
     if emojis == "None":
         checks["No emojis"] = metrics["emoji_count"] == 0
+    else:
+        minimum, maximum = EMOJI_RANGES[emojis]
+        checks[f"Emoji count within {minimum}-{maximum}"] = minimum <= metrics["emoji_count"] <= maximum
     return checks
