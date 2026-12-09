@@ -4,6 +4,7 @@ from dotenv import load_dotenv
 from google import genai
 from google.genai import types
 from prompt_builder import build_prompt
+from emoji_policy import enforce_emoji_preference
 from refinement import build_refinement_prompt, parse_versions
 
 load_dotenv()
@@ -13,7 +14,8 @@ class GenerationError(Exception):
     """A user-facing generation failure."""
 
 def generate_linkedin_post(topic: str, tone: str, industry: str, **options) -> str:
-    return request_text(build_prompt(topic, tone, industry, **options))
+    text = request_text(build_prompt(topic, tone, industry, **options))
+    return enforce_emoji_preference(text, options.get('emojis', 'Minimal'), options.get('category', 'General'))
 
 def request_text(prompt, json_output=False):
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
