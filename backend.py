@@ -4,6 +4,7 @@ from dotenv import load_dotenv
 from google import genai
 from google.genai import types
 from prompt_builder import build_prompt
+from refinement import build_refinement_prompt, parse_versions
 
 load_dotenv()
 logger = logging.getLogger(__name__)
@@ -12,11 +13,13 @@ class GenerationError(Exception):
     """A user-facing generation failure."""
 
 def generate_linkedin_post(topic: str, tone: str, industry: str, **options) -> str:
+    return request_text(build_prompt(topic, tone, industry, **options))
+
+def request_text(prompt, json_output=False):
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key:
         raise GenerationError("Set GEMINI_API_KEY in your local .env file.")
     model = os.getenv("GEMINI_MODEL", "gemini-flash-latest")
-    prompt = build_prompt(topic, tone, industry, **options)
     try:
         with genai.Client(api_key=api_key, http_options=types.HttpOptions(
             api_version="v1beta", timeout=30000,
@@ -24,7 +27,9 @@ def generate_linkedin_post(topic: str, tone: str, industry: str, **options) -> s
         )) as client:
             response = client.models.generate_content(
                 model=model, contents=prompt,
-                config=types.GenerateContentConfig(max_output_tokens=2048)
+                config=types.GenerateContentConfig(max_output_tokens=4096 if json_output else 2048,
+                    response_mime_type='application/json' if json_output else 'text/plain',
+                    automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True))
             )
             content = (response.text or "").strip()
         if not content:
@@ -46,3 +51,11 @@ def generate_linkedin_post(topic: str, tone: str, industry: str, **options) -> s
         else:
             message = "Gemini request failed or timed out. Check your connection and try again."
         raise GenerationError(message) from None
+
+
+def refine_post(text, operation):
+    try:
+        prompt, count = build_refinement_prompt(text, operation)
+        return parse_versions(request_text(prompt, json_output=True), count)
+    except ValueError:
+        raise GenerationError("Invalid draft or unexpected AI response. Try again.") from None
