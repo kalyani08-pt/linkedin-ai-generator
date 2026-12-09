@@ -1,6 +1,8 @@
 import streamlit as st
 from content_analyzer import analyze_content, validate_content
-from backend import generate_linkedin_post, GenerationError
+from backend import generate_linkedin_post, GenerationError, refine_post
+from refinement import OPERATIONS
+from semantic_compare import semantic_similarity, numeric_changes
 from database_manager import init_db, save_post, fetch_post_history
 
 # Page configuration
@@ -42,7 +44,7 @@ def show_analytics(content, preferences=None):
     st.caption("Metrics cannot verify factual accuracy or predict LinkedIn engagement.")
 
 # Navigation tabs
-tab1, tab2 = st.tabs(["✨ Generate Post", "📜 Post History"])
+tab1, tab2, tab3 = st.tabs(["✨ Generate Post", "📜 Post History", "✍ Refine Post"])
 
 with tab1:
     st.subheader("Configure Your Post Parameters")
@@ -112,3 +114,48 @@ with tab2:
                 st.markdown(f"**Tone:** {tone} | **Industry:** {industry}")
                 st.markdown("---")
                 st.markdown(content)
+
+with tab3:
+    st.subheader("AI Content Refinement")
+    if st.button("Load latest generated post", disabled=not bool(st.session_state.get("latest_post"))):
+        st.session_state["refine_draft"] = st.session_state["latest_post"]
+    draft = st.text_area("Original draft (editable)", key="refine_draft", max_chars=12000, height=180)
+    operation = st.selectbox("Refinement method", list(OPERATIONS))
+    if st.button("Refine content"):
+        if not draft.strip():
+            st.warning("Enter or load a draft first.")
+        else:
+            with st.spinner("Refining your draft..."):
+                try:
+                    versions = refine_post(draft, operation)
+                except GenerationError as exc:
+                    st.error(str(exc))
+                else:
+                    st.session_state["refined_versions"] = versions
+                    st.session_state["refinement_source"] = draft
+                    st.session_state["refinement_revision"] = st.session_state.get("refinement_revision", 0) + 1
+    versions = st.session_state.get("refined_versions", [])
+    if versions:
+        source = st.session_state["refinement_source"]
+        st.caption("Original used for this comparison")
+        st.text(source)
+        index = st.selectbox("Select version", range(len(versions)), format_func=lambda i: f"Version {i+1}")
+        revision = st.session_state["refinement_revision"]
+        edited = st.text_area("Refined draft (editable)", value=versions[index], key=f"refined_{revision}_{index}", height=220)
+        if edited.strip():
+            before, after = analyze_content(source), analyze_content(edited)
+            st.table([{"Metric": label, "Original": str(before[key]), "Refined": str(after[key])}
+                      for label, key in [("Words", "words"), ("Reading ease", "readability"), ("Vocabulary diversity (%)", "diversity"), ("Sentiment", "sentiment_label")]])
+            removed, added = numeric_changes(source, edited)
+            if removed or added:
+                st.warning(f"Numeric tokens changed. Removed: {removed or 'None'}; added: {added or 'None'}. Review manually.")
+            if st.button("Calculate semantic similarity"):
+                with st.spinner("Loading local embedding model and comparing text..."):
+                    try:
+                        score = semantic_similarity(source, edited)
+                    except Exception:
+                        st.error("Embedding model unavailable. Check your connection and installation.")
+                    else:
+                        st.metric("Cosine similarity (-1 to 1)", f"{score:.3f}")
+            st.caption("Similarity and numeric checks cannot establish factual accuracy. Review all drafts before publishing.")
+            st.download_button("Download refined draft", edited, file_name="linkedin-post.txt", mime="text/plain")
