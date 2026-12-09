@@ -1,43 +1,51 @@
 import os
+import logging
 from dotenv import load_dotenv
-import google.generativeai as genai
+from google import genai
+from google.genai import types
 
-# Load environment variables from .env file
 load_dotenv()
+logger = logging.getLogger(__name__)
 
-api_key = os.getenv("GEMINI_API_KEY")
-
-if not api_key:
-    raise ValueError("GEMINI_API_KEY not found. Please check your .env file.")
-
-# Configure the Gemini API
-genai.configure(api_key=api_key)
+class GenerationError(Exception):
+    """A user-facing generation failure."""
 
 def generate_linkedin_post(topic: str, tone: str, industry: str) -> str:
-    """
-    Generates a structured, professional LinkedIn post using Gemini.
-    """
-    # Using the active frontier flash model endpoint
-    model = genai.GenerativeModel("gemini-3.7-flash")
-    
-    prompt = f"""
-    You are an expert professional copywriter and social media manager. 
-    Your task is to create a professional, engaging LinkedIn post.
-    
-    - Topic: {topic}
-    - Tone: {tone}
-    - Target Industry: {industry}
-    
-    The post must follow this structure:
-    1. A strong, attention-grabbing hook.
-    2. Clear, concise paragraphs explaining the core value or insight.
-    3. 3-5 relevant hashtags at the end.
-    
-    Make it sound authentic and impactful.
-    """
-    
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if not api_key:
+        raise GenerationError("Set GEMINI_API_KEY in your local .env file.")
+    model = os.getenv("GEMINI_MODEL", "gemini-flash-latest")
+    prompt = f"""Write an authentic professional LinkedIn post.
+Topic: {topic}
+Tone: {tone}
+Industry: {industry}
+Use a strong hook, short paragraphs and 3-5 relevant hashtags.
+Do not invent achievements, employers, metrics or personal experiences.
+Return only the post."""
     try:
-        response = model.generate_content(prompt)
-        return response.text
-    except Exception as e:
-        return f"Error generating post: {e}"
+        with genai.Client(api_key=api_key, http_options=types.HttpOptions(
+            api_version="v1beta", timeout=30000,
+            retry_options=types.HttpRetryOptions(attempts=1)
+        )) as client:
+            response = client.models.generate_content(
+                model=model, contents=prompt,
+                config=types.GenerateContentConfig(max_output_tokens=2048)
+            )
+            content = (response.text or "").strip()
+        if not content:
+            raise GenerationError("Gemini returned no post. Try a different topic.")
+        return content
+    except GenerationError:
+        raise
+    except Exception as exc:
+        code = getattr(exc, "code", None)
+        logger.warning("Generation failed: %s (status %s)", type(exc).__name__, code)
+        if code in (400, 401, 403):
+            message = "Check your API key and Gemini API access."
+        elif code == 404:
+            message = "The configured Gemini model is unavailable for your account."
+        elif code == 429:
+            message = "Gemini quota or rate limit reached. Try again later."
+        else:
+            message = "Gemini request failed or timed out. Check your connection and try again."
+        raise GenerationError(message) from None
