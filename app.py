@@ -1,5 +1,5 @@
 import streamlit as st
-from backend import generate_linkedin_post
+from backend import generate_linkedin_post, GenerationError
 from database_manager import init_db, save_post, fetch_post_history
 
 # Page configuration
@@ -43,16 +43,16 @@ with tab1:
             st.warning("Please enter a valid topic before generating!")
         else:
             with st.spinner("AI is crafting your post..."):
-                generated_content = generate_linkedin_post(topic_input, tone_option, industry_option)
-                
-                # Save to database automatically
-                save_post(topic_input, tone_option, industry_option, generated_content)
-                
-                st.success("Post generated and saved successfully!")
-                st.subheader("📝 Live Preview")
-                st.markdown(generated_content)
-                
-                st.info("Tip: You can highlight and copy the text above, or check your history tab!")
+                try:
+                    generated_content = generate_linkedin_post(topic_input, tone_option, industry_option)
+                except GenerationError as exc:
+                    st.error(str(exc))
+                else:
+                    save_post(topic_input, tone_option, industry_option, generated_content)
+                    st.success("Post generated and saved successfully!")
+                    st.subheader("📝 Live Preview")
+                    st.markdown(generated_content)
+                    st.info("Tip: Copy the text above or check your history tab!")
 
 with tab2:
     st.subheader("Your Generated Post History")
